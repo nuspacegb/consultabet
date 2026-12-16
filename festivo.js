@@ -139,6 +139,8 @@
   '@keyframes fx-bilhete{0%,100%{transform:rotate(-3deg) translateY(0)}50%{transform:rotate(-3deg) translateY(3px)}}' +
   '@media (prefers-reduced-motion:reduce){.fx-bilhete{animation:none}}' +
 
+  '.fx-btn-musica[aria-pressed="true"]{color:#F6C945;border-color:rgba(246,201,69,.6);background:rgba(215,38,61,.18)}' +
+
   /* luzinhas do tema festivo */
   '.fx-luzes{position:fixed;left:0;right:0;top:0;height:11px;z-index:9991;pointer-events:none;display:none;' +
     'background-image:radial-gradient(circle at 10px 6px,#FF4D4D 3.200px,transparent 4.200px),' +
@@ -462,11 +464,100 @@
     document.body.appendChild(btnClima);
   }
 
+  /* ---------- música (sinos suaves, sintetizados: sem arquivo de áudio) ----------
+     Melodia de domínio público ("Jingle Bells"). Começa desligada e só toca depois
+     de um clique, porque os navegadores bloqueiam som automático.               */
+  var mu = { ctx: null, master: null, tocando: false, iv: 0, fim: 0, btn: null };
+  var SINO = [[1, 1, 2.2], [2.01, .22, 1.4], [3, .08, .8], [4.2, .05, .4]];
+  var NOTAS = { C: 523.25, D: 587.33, E: 659.25, F: 698.46, G: 783.99 };
+  var GRAVES = { C: 130.81, F: 174.61, G: 196.0 };
+  var MEL = [
+    ['E',1],['E',1],['E',2],['E',1],['E',1],['E',2],['E',1],['G',1],['C',1.5],['D',.5],['E',4],
+    ['F',1],['F',1],['F',1.5],['F',.5],['F',1],['E',1],['E',1],['E',.5],['E',.5],['E',1],['D',1],['D',1],['E',1],['D',2],['G',2],
+    ['E',1],['E',1],['E',2],['E',1],['E',1],['E',2],['E',1],['G',1],['C',1.5],['D',.5],['E',4],
+    ['F',1],['F',1],['F',1.5],['F',.5],['F',1],['E',1],['E',1],['E',.5],['E',.5],['G',1],['G',1],['F',1],['D',1],['C',4]
+  ];
+  var BAIXO = ['C','C','C','C','F','C','C','G','C','C','C','C','F','C','G','C'];
+
+  function musicaIniciar() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    mu.ctx = new AC();
+    mu.master = mu.ctx.createGain();
+    mu.master.gain.value = 0.22;                 /* volume baixo de propósito */
+    var len = mu.ctx.sampleRate * 2.4, imp = mu.ctx.createBuffer(2, len, mu.ctx.sampleRate);
+    for (var c = 0; c < 2; c++) {
+      var d = imp.getChannelData(c);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+    }
+    var rev = mu.ctx.createConvolver(); rev.buffer = imp;
+    var seco = mu.ctx.createGain(); seco.gain.value = 0.75;
+    var molhado = mu.ctx.createGain(); molhado.gain.value = 0.35;
+    mu.master.connect(seco); mu.master.connect(rev); rev.connect(molhado);
+    seco.connect(mu.ctx.destination); molhado.connect(mu.ctx.destination);
+    return true;
+  }
+  function musicaNota(t, freq, dur, vel) {
+    SINO.forEach(function (p) {
+      var o = mu.ctx.createOscillator(), a = mu.ctx.createGain(), fim = p[2] * (0.6 + dur * 0.6);
+      o.type = 'sine'; o.frequency.value = freq * p[0];
+      a.gain.setValueAtTime(0.0001, t);
+      a.gain.linearRampToValueAtTime(vel * p[1] * 0.5, t + 0.004);
+      a.gain.exponentialRampToValueAtTime(0.0001, t + fim);
+      o.connect(a); a.connect(mu.master);
+      o.start(t); o.stop(t + fim + 0.1);
+    });
+  }
+  function musicaAgendar() {
+    var beat = 0.36, t = mu.ctx.currentTime + 0.15, pos = 0;
+    MEL.forEach(function (m) { musicaNota(t + pos * beat, NOTAS[m[0]], m[1], 0.9); pos += m[1]; });
+    BAIXO.forEach(function (b, i) {
+      var t0 = t + i * 4 * beat;
+      musicaNota(t0, GRAVES[b], 2, 0.55);
+      musicaNota(t0 + 2 * beat, GRAVES[b] * 1.5, 1.5, 0.3);
+    });
+    mu.fim = t + pos * beat + 1.6;
+  }
+  function musicaAlternar() {
+    if (!mu.ctx && !musicaIniciar()) return;
+    if (!mu.tocando) {
+      mu.ctx.resume();
+      mu.tocando = true;
+      if (mu.fim <= mu.ctx.currentTime) musicaAgendar();
+      clearInterval(mu.iv);
+      mu.iv = setInterval(function () { if (mu.ctx.currentTime > mu.fim - 0.4) musicaAgendar(); }, 400);
+    } else {
+      mu.tocando = false;
+      clearInterval(mu.iv);
+      mu.ctx.suspend();
+    }
+    if (mu.btn) {
+      var t = mu.tocando ? 'Pausar música' : 'Tocar música';
+      mu.btn.setAttribute('aria-pressed', mu.tocando ? 'true' : 'false');
+      mu.btn.setAttribute('aria-label', t);
+      mu.btn.setAttribute('title', t);
+    }
+  }
+  function botaoMusica() {
+    var env = document.querySelector('.fx-env');
+    if (!env || !env.parentNode) return;
+    mu.btn = document.createElement('button');
+    mu.btn.type = 'button';
+    mu.btn.className = 'fx-btn-tema fx-btn-musica';
+    mu.btn.setAttribute('aria-label', 'Tocar música');
+    mu.btn.setAttribute('title', 'Tocar música');
+    mu.btn.setAttribute('aria-pressed', 'false');
+    mu.btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
+    mu.btn.addEventListener('click', musicaAlternar);
+    env.parentNode.insertBefore(mu.btn, env);
+  }
+
   /* ---------- início ---------- */
   function iniciar() {
     injetarCss();
     gorro();
     botaoTema();
+    botaoMusica();
     botaoClima();
     aplicarClima();
   }
