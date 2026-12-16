@@ -307,15 +307,21 @@
   }
   function quadroNeve() {
     if (!neve.ativa) return;
-    var c = neve.ctx, cor = corNeve();
+    var c = neve.ctx, cor = corNeve(), claro = cor !== '255,255,255';
     c.clearRect(0, 0, neve.w, neve.h);
     for (var i = 0; i < neve.flocos.length; i++) {
       var f = neve.flocos[i];
       f.fase += f.vf; f.y += f.vy; f.x += Math.sin(f.fase) * f.amp;
       if (f.y > neve.h + 8) neve.flocos[i] = f = novoFloco(false);
       c.beginPath(); c.arc(f.x, f.y, f.r, 0, 6.2832);
-      c.fillStyle = 'rgba(' + cor + ',' + (0.55 + f.r * 0.12).toFixed(2) + ')';
-      c.fill();
+      if (claro) {
+        /* no tema claro: floco branco com contorno azul-acinzentado, para aparecer no fundo branco */
+        c.fillStyle = 'rgba(255,255,255,.95)'; c.fill();
+        c.lineWidth = 1.2; c.strokeStyle = 'rgba(95,130,185,.85)'; c.stroke();
+      } else {
+        c.fillStyle = 'rgba(' + cor + ',' + (0.55 + f.r * 0.12).toFixed(2) + ')';
+        c.fill();
+      }
     }
     neve.raf = requestAnimationFrame(quadroNeve);
   }
